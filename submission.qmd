@@ -1,0 +1,582 @@
+---
+title: "QML 2026 Data analysis report"
+author: "Group 1"
+date: last-modified
+format:
+  html: default
+  pdf: default
+---
+
+|  |  |
+|------------------------------------|------------------------------------|
+| Group Project title | A Bayesian re-analysis of the influence of coda stop features on perceived vowel duration |
+| Group members | B310701, B309606, B313770, B304569, B323770, B324464 |
+
+## Background
+
+```{r}
+#| label: load-packages
+#| message: false
+
+library(tidyverse)
+theme_set(theme_light())
+library(brms)
+library(bayesplot)
+library(posterior)
+library(ggdist)
+library(tidybayes)
+library(knitr)
+
+```
+
+This document reports a reanalysis of the data in Sanker (2019). The original study examined how factors other than physical duration influence listeners’ perception of vowel duration. The findings suggest that acoustic characteristics associated with voiced codas can make vowels sound longer, while listeners may partially compensate for expected vowel lengthening based on their phonological knowledge.
+
+The study builds on the observation that vowels are generally longer before voiced consonants than before voiceless consonants in many languages (Chen, 1970; Maddieson, 1977; Peterson & Lehiste, 1960, all as cited in Sanker, 2019). This phenomenon, known as the voicing effect, has been explained in terms of both articulatory and perceptual mechanisms, although its underlying cause remains unclear (Halle & Stevens, 1967; Javkin, 1976; Kluender et al., 1988, all as cited in Sanker, 2019). Previous studies have also investigated how aspiration and breathiness of coda stops affect vowel duration. For example, studies on Hindi have reported longer vowels before voiceless aspirated and breathy voiced stops, though other research has found no consistent differences (Durvasula & Luo, 2014; Maddieson & Gandour, 1976; Ohala & Ohala, 1992, all as cited in Sanker, 2019). Furthermore, the size of the voicing effect and the extent to which it is phonologised vary across languages (Laeufer, 1992; Machač & Skarnitzl, 2007; Warner et al., 2004, all as cited in Sanker, 2019).
+
+From a perceptual perspective, for instance, Javkin (1976, as cited in Sanker, 2019) suggested that listeners may perceive vowels as "Long" before voiced codas due to uncertainty about the boundary between vowels and consonants. Kluender et al. (1988, as cited in Sanker, 2019) proposed that vowels may sound longer when they are adjacent to shorter consonants, although Fowler (1992, as cited in Sanker, 2019) found results that challenged this explanation. Against this background, Sanker (2019) conducted four experiments using spliced natural speech to investigate how coda voicing and vowel characteristics influence perceived vowel duration. These experiments aimed to distinguish the effects of coda voicing from those associated with the vowels’ original production environments. Our project therefore reanalyses the data from Sanker using Bayesian regression to examine the effects of coda stop features on perceived vowel duration and to evaluate the uncertainty surrounding these effects.
+
+### Research Questions/Hypotheses
+
+The original paper analyses two hypotheses with Experiment 1. However, the second hypothesis regarding breathiness influencing perceived vowel duration differently from plain voicing was analysed in conjunction with the other experiments. Therefore, we will focus on a research question similar to Hypothesis 1 in the original paper and compare our results with Sanker's.
+
+**Research Question:** Does coda voicing influence perceived vowel duration? 
+
+\newpage
+
+## Methods
+
+For this data analysis report, we are reanalysing experimental data from the first experiment in Sanker (2019). Experiment 1 involved 24 native speakers of American English. Each participant completed two of the four experiments. Sanker’s 4 experiments all ran in PsychoPy. They listened to the syllables through headphones and were instructed to press a key indicating if they thought the vowel was "Long" or "Short". They were specifically instructed to only make judgements on vowel duration rather than vowel quality. The stimuli for each experiment were recorded by a male Hindi speaker reading VC nonce words. For each experiment, vowel duration covered a 10-step continuum from 129 ms to 252 ms with the difference of each step around 13.7 ms.
+
+In Experiment 1, a total of 240 items were randomly presented to the participants, blocked by vowel quality and randomised within blocks. The stimuli included 8 plosive codas, both dental and velar, and 3 vowel qualities (/a/, /i/, /u/). The other 3 experiments ran similarly with some slight differences, but we will not be reanalysing them here. See Sanker (2019) for more information on the other 3 experiments.
+
+Sanker analysed each experiment’s data in R using logistic mixed-effects regression with a binomial distribution, implemented in the `lme4` package. P-values were calculated using the `lmerTest` package. Any responses with latencies shorter than 250 ms or longer than 5 s were considered instances of distraction and were removed from the analysis by Sanker.
+
+For our reanalysis, we analysed experiment 1’s data in R by fitting a Bayesian regression model with a Bernoulli distribution to investigate the research question, does coda voicing influence perceived vowel duration. Predictors were duration step, coda type, and their interaction, with voiceless unaspirated codas as the reference category. The interaction shows the differences between coda conditions across duration steps. We compared the posterior predicted probabilities of "Long" responses between plain voiced and voiceless codas across duration steps.
+
+\newpage
+
+### Open Research statement
+
+The Research Compendium of this study, including data and analysis code, is available at <https://github.com/rayah-r/qml-coda-duration-reanalysis>. 
+
+The repository is structured as follows: 
+
+- The data folder, `data/`, contains the Experiment 1 dataset from Sanker (2019).
+
+- The cache folder, `cache/`, contains the saved Bayesian model.
+
+- The submission file, `submission.qmd`, contains the analysis code and report.
+
+- The `README.md` describes the files and how to reproduce the analysis.
+
+To reproduce the analysis, follow the instructions in `README.md` and render `submission.qmd`. The Bayesian model is cached, so it will not be fit again when running the code. 
+
+\newpage
+
+## Data
+
+### Read and process the data
+
+We imported the original Experiment 1 dataset from Sanker (2019).
+
+```{r}
+#| label: Read Experiment 1 Data
+#| message: false
+
+exp1 <- read_csv("data/durationperc1.csv")
+```
+
+Each row represents one participant’s response on one trial. The relevant variables are described below.
+
+| Variable     | Description                                                |
+|--------------------|----------------------------------------------------|
+| participant  | Participant identifier                                     |
+| block        | Experimental Block Number                                               |
+| durationstep | Vowel duration step, from 1 -10                             |
+| Coda         | Voiceless, voiced, voiceless aspirated, or breathy voiced |
+| vowel        | /a/, /i/, or /u/.                                          |
+| Longresps    | 1 = "Long" and 0 = "Short"                                 |
+| responsetime | Response time in seconds                                   |
+
+We first checked the column types and checked for missing values. The dataset contained one missing vowel label. We also confirmed the expected response coding, coda categories, vowel qualities and duration steps. Responses were coded as 0 or 1, with four coda categories, three vowel qualities and ten duration steps.
+
+```{r}
+#| label: Check Experiment 1 Data
+
+glimpse(exp1)
+
+unique(exp1$Longresps)
+unique(exp1$Coda)
+unique(exp1$vowel)
+unique(exp1$durationstep)
+```
+
+We excluded responses with response times of 0.25 seconds or less, removing seven trials and leaving 5,753 responses. The trial with the missing vowel label was among those excluded. Unlike Sanker (2019), we retained responses longer than five seconds because a long response time alone does not establish that a participant was distracted. However, we acknowledge that there is a possibility of some slower responses being less reliable because participants may have lost focus or forgotten what they heard. 
+
+```{r}
+#| label: Filter Experiment 1 Data
+
+exp1_filtered <- exp1 |>
+  drop_na(vowel) |>
+  filter(responsetime > 0.25)
+
+```
+
+Here, Coda type was converted to a factor and we set "Voiceless unaspirated" as the reference category, matching the original analysis. The model therefore compares the other coda categories with this condition.
+
+```{r}
+#| label: Set Coda Reference
+
+exp1_filtered <- exp1_filtered |>
+  mutate(
+    Coda = factor(
+      Coda,
+      levels = c("voiceless", "voiced", "voiceless asp.", "breathy voiced")
+    ))
+
+```
+
+We created "perceived_length" to label responses as "Long" or "Short". @tbl-exp1-response-counts shows how many "Long" and "Short" responses participants gave for each Coda type.
+
+```{r}
+#| label: tbl-exp1-response-counts
+#| tbl-cap: "Counts of 'Long' and 'Short' responses by coda type."
+
+exp1_filtered <- exp1_filtered |>
+  mutate(perceived_length = ifelse(Longresps == 1, "Long", "Short"))
+
+table(exp1_filtered$perceived_length, exp1_filtered$Coda) |>
+  knitr::kable()
+```
+
+@tbl-exp1-preview-data shows the first 10 rows of the processed data.
+
+```{r}
+#| label: tbl-exp1-preview-data
+#| tbl-cap: "First ten rows of the processed Experiment 1 data."
+
+exp1_filtered|>
+  select(participant, block, durationstep, Coda,
+         vowel, Longresps, perceived_length)|>
+  head(10)|>
+  knitr::kable()
+
+```
+
+\newpage
+
+### Descriptive statistics
+
+The processed dataset contained 24 participants and 5,753 trials, as summarised in @tbl-exp1-sample-size.
+
+```{r}
+#| label: tbl-exp1-sample-size
+#| tbl-cap: "Number of participants and retained trials in Experiment 1"
+
+
+exp1_filtered |>
+  summarise(
+    participants = n_distinct(participant),
+    trials = n()
+  ) |>
+  knitr::kable()
+```
+
+@tbl-exp1-coda-summary summarises the responses for each coda type. Responses are coded 0 for “Short” and 1 for “Long”, so the mean represents the proportion of “Long” responses. The standard deviation describes variation in these responses. The minimum and maximum show that both responses occurred within each coda condition.
+
+```{r}
+#| label: tbl-exp1-coda-summary
+#| tbl-cap: "Response counts, means, standard deviations, medians, min, and max by Coda type"
+
+exp1_summary <- exp1_filtered |>
+  group_by(Coda)|>
+  drop_na(vowel)|>
+  summarise(
+    n_responses = n(),
+    n_long = sum(Longresps),
+    mean = mean(Longresps),
+    sd = sd(Longresps),
+    median = median(Longresps),
+    min = min(Longresps),
+    max = max(Longresps),
+  )
+
+exp1_summary |> knitr::kable(digits = 2)
+```
+
+@fig-exp1-observed-duration follows the format of Figure 1 in Sanker (2019), showing the observed proportion of "Long" responses at each duration step, with colours distinguishing coda types. We recreated this plot to compare patterns in our processed data with those reported in the original study. Across all four conditions, “Long” responses generally became more frequent as vowel duration increased, with plain voiced codas eliciting the fewest “Long” responses over most of the continuum.
+
+```{r}
+#| label: fig-exp1-observed-duration
+#| fig-cap: "Observed proportions of 'Long' responses across duration step by coda type. "
+
+exp1_filtered |>
+  group_by(durationstep, Coda) |>
+  summarise(p_long = mean(Longresps), .groups = "drop") |>
+  ggplot(aes(durationstep, p_long, colour = Coda)) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 2) +
+  scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.25)) +
+  scale_x_continuous(breaks = 1:10) +
+  labs(title = "Observed 'Long' Responses",
+  x = "Duration step", 
+  y = "Proportion of 'Long' responses", 
+  colour = "Coda")
+```
+
+@fig-exp1-fitted-duration shows logistic curves fitted separately for each coda type. These curves make the overall trends and differences between conditions easier to see. The probability of a “Long” response increases with duration step in all four conditions. The curves show broadly similar increasing trends, although predicted probabilities differ between coda types. The shaded bands represent 95% confidence intervals around the fitted curves.
+
+```{r}
+#| label: fig-exp1-fitted-duration
+#| fig-cap: "Logistic curves fitted separately for each coda type, with 95% confidence bands."
+#| message: false
+
+exp1_filtered |>
+  ggplot(aes(durationstep, Longresps, colour = Coda)) +
+  geom_rug(alpha = 0.1) +
+geom_smooth(
+  method = 'glm',
+  method.args = list(family = 'binomial'),
+  ) +
+  ylim(0,1) +
+  labs(
+    title = "Fitted 'Long' Responses",
+    x = "Duration Step",
+    y = "Probability of a 'Long' response",
+    colour = "Coda Type"
+  ) +
+  theme(legend.position = "bottom")
+```
+
+@fig-exp1-stacked-bar-chart shows the overall proportions of "Long" and "Short" responses for each coda type. Plain voiced codas elicited more “Short” than “Long” responses. The other conditions were approximately balanced, with a slight tendency towards “Long” responses; voiceless aspirated codas were closest to an even split.
+
+```{r}
+#| label: fig-exp1-stacked-bar-chart
+#| fig-cap: "Proportion of 'Long' and 'Short' responses by coda type"
+
+exp1_filtered |>
+  ggplot(aes(Coda, fill = perceived_length)) +
+  geom_bar(position = "fill") +
+  labs(
+    title = "Responses by Coda Type",
+    x = "Coda type",
+    y = "Proportion of responses",
+    fill = "Perceived length"
+  )
+```
+
+@fig-exp1-participant-responses shows each participant's proportion of "Long" responses for each coda type. Each dot represents one participant within a coda condition, with higher dots indicating more frequent "Long" responses. The vertical spread shows that some participants responded "Long" more often than others within the same coda type.
+
+```{r}
+#| label: fig-exp1-participant-responses
+#| fig-cap: "Participant level proportions of 'Long' responses by coda type. Each dot represents one participant within a coda type"
+#| message: false
+
+exp1_participant_summary <- exp1_filtered |>
+  group_by(participant, Coda) |>
+  summarise(
+    proportion_long = mean(Longresps)
+  )
+
+exp1_participant_summary |>
+  ggplot(aes(Coda, proportion_long, colour = Coda)) +
+  geom_jitter(width = 0.1, height = 0) +
+  labs(
+    title = "Responses by Participant",
+    x = "Coda type",
+    y = "Proportion of 'Long' responses",
+    colour = "Coda type"
+  )
+```
+\newpage
+
+## Regression modelling
+
+Here, $p_i$ is the probability of a "Long" response on trial i. The predictors are duration step, coda type and their interaction. Each parenthesised coda term equals 1 when the trial has that coda type and 0 otherwise. Voiceless unaspirated is the reference category, for which all three coda terms equal 0.
+
+$$
+Y_i \sim \operatorname{Bernoulli}(p_i)
+$$
+
+$$
+\begin{aligned}
+\operatorname{logit}(p_i) ={}&
+\beta_0 + \beta_1 \cdot \text{durationstep}_i \\
+&+ \beta_2 \cdot \text{(Coda = Voiced)}_i \\
+&+ \beta_3 \cdot \text{(Coda = Breathy Voiced)}_i \\
+&+ \beta_4 \cdot \text{(Coda = Voiceless Aspirated)}_i \\
+&+ \beta_5 \cdot \text{durationstep}_i \cdot \text{(Coda = Voiced)}_i \\
+&+ \beta_6 \cdot \text{durationstep}_i \cdot \text{(Coda = Breathy Voiced)}_i \\
+&+ \beta_7 \cdot \text{durationstep}_i \cdot \text{(Coda = Voiceless Aspirated)}_i
+\end{aligned}
+$$
+We fitted a Bayesian logistic regression model using the brms package (Bürkner, 2017) in R (R Core Team, 2026). We used a Bernoulli distribution with a logit link for participants’ responses, coded 0 for “Short” and 1 for “Long”. Predictors were duration step, coda category and their interaction. Coda was coded using treatment contrasts, with voiceless unaspirated as the reference category. The model was fitted with four MCMC chains, each with 2,000 iterations, including 1,000 warm-up iterations, yielding 4,000 post-warm-up draws in total.
+
+```{r}
+#| label: Fitting the Model
+
+exp1_bm <- brm(
+Longresps ~ durationstep * Coda,
+family = "bernoulli",
+data = exp1_filtered,
+seed = 6725,
+cores = 4,
+file = "cache/exp1_bm")
+```
+
+\newpage 
+
+The model summary reports the estimated coeffiencts and sampling diagnostics. All Rhat values rounded to 1.00, and bulk and tail effective sample sizes exceeded 1,200, supporting convergence of the sampling chains.
+
+```{r}
+#| label: Exp1 Model Summary
+
+summary(exp1_bm)
+```
+
+@fig-exp1-predictive-check compares the observed response distribution (dark line, $y$) with distributions simulated from the posterior (light lines, $y_{\mathrm{rep}}$). Their close overlap suggests that the model reproduces the overall balance of "Long" and "Short" responses. This plot checks the overall response pattern rather than the pattern within each coda type and duration step.
+
+```{r}
+#| label: fig-exp1-predictive-check
+#| fig-cap: "Observed and posterior-predicted distributions of binary responses."
+
+pp_check(exp1_bm, ndraws = 15)
+
+```
+
+@fig-exp1-trace shows the sampled coefficient values across iterations for each chain. The chains overlap without obvious sustained trends or separation, supporting good mixing.
+
+```{r}
+#| label: fig-exp1-trace 
+#| fig-cap: "Trace plots of regression coefficients across four sampling chains"
+#| fig-width: 12
+#| fig-height: 10
+
+mcmc_trace(exp1_bm, regex_pars = "^b_") + 
+  labs(
+  x = "Iteration",
+  y = "coefficient value (log-odds)"
+)
+```
+
+@fig-exp1-posterior-density shows the posterior distribution of each regression coefficient on the log-odds scale. The duration-step coefficient is concentrated above zero, indicating a positive duration effect for voiceless unaspirated codas. The interaction distributions extend across zero, reflecting uncertainty about differences in duration slopes between coda types.
+
+```{r}
+#| label: fig-exp1-posterior-density
+#| fig-cap: "Posterior distributions of the regression coefficients on the log-odds scale"
+#| fig-width: 12
+#| fig-height: 10
+
+mcmc_dens(exp1_bm, pars = c("b_Intercept", 
+                            "b_durationstep",  
+                            "b_Codavoiced", 
+                            "b_Codavoicelessasp.", 
+                            "b_Codabreathyvoiced", 
+                            "b_durationstep:Codavoiced", 
+                            "b_durationstep:Codavoicelessasp.", 
+                            "b_durationstep:Codabreathyvoiced")) +
+  labs(
+    x = "coefficient Value (log-odds)",
+    y = "Posterior density"
+  )
+```
+
+We extracted the posterior draws and reshaped the coefficient draws into a long format for plotting. @tbl-exp1-posterior-draws summarises the posterior distributions of the regression coefficients on the log-odds scale. We report posterior means, standard deviations and 50%, 80% and 95% credible intervals.
+
+For voiceless unaspirated codas, increasing duration step was associated with a higher probability of a "Long" response ($\beta = 0.28$, 95% CrI [0.23, 0.32]). Compared with this reference condition, duration slopes were estimated to be slightly smaller for voiced ($\beta =  −0.02$, 95% CrI [−0.08, 0.04]), voiceless aspirated ($\beta = −0.03$, 95% CrI [−0.09, 0.03]) , and breathy voiced codas ($\beta = −0.02$, 95% CrI [−0.08, 0.03]). All three interaction estimates were small, and their 95% credible interval included zero, leaving uncertainty about differences in duration slopes between coda types.
+
+```{r}
+#| label: tbl-exp1-posterior-draws
+#| warning: false
+#| tbl-cap: "Posterior means, standard deviations and 50%, 80%, and 95% credible intervals for regression coefficients"
+
+exp1_draws <- as_draws_df(exp1_bm) 
+
+exp1_draws_long <- exp1_draws |>
+  select(b_Intercept:`b_durationstep:Codabreathyvoiced`)|>
+  pivot_longer(everything(), names_to = "coef", values_to = "epred")
+
+exp1_bm_posterior <- posterior_summary(exp1_bm)
+fixef(exp1_bm, probs = c(0.25, 0.75, 0.1, 0.9, 0.025, 0.975)) |>
+  round(2) |>
+  knitr::kable(
+    col.names = c("mean", "SD", "l-50%",
+                  "u-50%", "l-80", "u-80%",
+                  "l-95%", "u-95%")
+  )
+```
+
+@fig-exp1-combined-posterior-plot shows the posterior distributions of the regression coefficents on a shared log-odds scale. The intervals show uncertainty around each estimate, while the density shapes show where posterior values are concentrated.
+
+```{r}
+#| label: fig-exp1-combined-posterior-plot
+#| fig-cap: "Posterior coefficient distributions"
+
+exp1_draws_long |>
+  mutate(coef = factor(coef, levels = c("b_Intercept",
+                                        "b_durationstep",
+                                        "b_Codavoiced",
+                                        "b_Codavoicelessasp.",
+                                        "b_Codabreathyvoiced",
+                                        "b_durationstep:Codabreathyvoiced",
+                                        "b_durationstep:Codavoicelessasp.",
+                                        "b_durationstep:Codavoiced"))) |>
+  ggplot(aes(epred, coef)) +
+  stat_halfeye() +
+  labs(
+    title = "Posterior Coefficient Distribution",
+    x = "Coefficient value (log-odds)",
+    y = "coefficient"
+  )
+```
+
+We created a prediction grid containing all combinations of the four coda types and ten duration steps.
+
+```{r}
+#| label: Exp1 Expected Probabilities 
+
+grid <- expand_grid(
+  Coda = unique(exp1$Coda),
+  durationstep = unique(exp1$durationstep)
+)
+
+post_epred <- epred_draws(exp1_bm, grid)
+```
+
+For each coda type and duration step, we calculated the posterior mean probability and its 95% credible interval. 
+
+```{r}
+#| label: Exp1 Expected Probability Summary
+#| message: false
+
+post_epred_sum <- post_epred |>
+  group_by(Coda, durationstep) |>
+  summarise(
+    mean = mean(.epred),
+    lower = quantile2(.epred, probs = 0.025),
+    upper = quantile2(.epred, probs = 0.975)
+  )
+```
+
+@fig-exp1-expected-probability-plot shows the model's predicted probability of a "Long" response across duration steps for each coda type. Lines represent posterior means, and shaded bands indicate 95% credible intervals.
+
+The predicted probability of a "Long" response increased with duration step in all four coda conditions. Plain voiced codas had lower posterior mean probabilities than the other conditions throughout the observed range. Predictions for breathy voiced and voiceless unaspirated codas were close together, while voiceless aspirated codas generally lay between these conditions and plain voiced codas.
+
+```{r}
+#| label: fig-exp1-expected-probability-plot
+#| fig-cap: "Posterior mean probabilities of 'Long' responses by duration step and coda type. Shaded bands show 95% credible intervals."
+
+post_epred_sum |>
+  ggplot(aes(durationstep, mean)) +
+  geom_ribbon(aes(ymin = lower, ymax = upper, fill = Coda), alpha = 0.1) +
+  geom_line(aes(colour = Coda), linewidth = 0.5) +
+  scale_fill_brewer(palette = "Dark2") +
+  scale_colour_brewer(palette = "Dark2") +
+  labs(title = "Predicted 'Long' Responses",
+       x = "Duration Step",
+       y = "Probability of a 'Long' response",
+       colour = "Coda",
+       fill = "Coda")
+```
+
+@tbl-exp1-expected-probability-table reports the posterior mean probability of a "Long" response for each coda type and duration step, with posterior standard deviations and 50%, 80% and 95% credible intervals.
+
+```{r}
+#| label: tbl-exp1-expected-probability-table
+#| tbl-cap: "Posterior mean probabilities, standard deviations and credible intervals for 'Long' responses by coda type and duration step"
+
+post_epred |>
+  group_by(Coda, durationstep) |>
+  summarise(
+  mean = mean(.epred),
+  sd = sd(.epred),
+  `95% CrI` = paste0(
+  "[", paste(quantile2(.epred, probs = c(0.025, 0.975)) |> 
+               round(2),  collapse = ", "),"]" ),
+  `80% CrI` = paste0(
+  "[", paste(quantile2(.epred, probs = c(0.1, 0.9)) |> 
+               round(2),  collapse = ", "),"]" ),
+  `50% CrI` = paste0(
+  "[", paste(quantile2(.epred, probs = c(0.25, 0.75)) |> 
+               round(2),  collapse = ", "),"]" ),
+  .groups = "drop" ) |>
+  knitr::kable(digits = 2)
+```
+
+@tbl-exp1-filtered-expected-probabilities presents predicted probabilities for plain voiced and voiceless unaspirated codas at duration steps 1, 5, and 10. These represent the beginning, middle, and end of the continuum.
+
+```{r}
+#| label: tbl-exp1-filtered-expected-probabilities
+#| tbl-cap: "Predicted probabilities of a 'Long' response for plain voiced and voicelss unaspirated codas at selected duration steps."
+
+post_epred |>
+  group_by(Coda, durationstep) |>
+  summarise(
+  mean = mean(.epred),
+  sd = sd(.epred),
+  `95% CrI` = paste0(
+  "[", paste(quantile2(.epred, probs = c(0.025, 0.975)) |> 
+               round(2),  collapse = ", "),"]" ),
+  `80% CrI` = paste0(
+  "[", paste(quantile2(.epred, probs = c(0.1, 0.9)) |> 
+               round(2),  collapse = ", "),"]" ),
+  `50% CrI` = paste0(
+  "[", paste(quantile2(.epred, probs = c(0.25, 0.75)) |> 
+               round(2),  collapse = ", "),"]" ),
+  .groups = "drop" ) |>
+  filter(durationstep %in% c(1, 5, 10)) |>
+  filter(Coda %in% c("voiced", "voiceless")) |>
+  knitr::kable(digits = 2)
+```
+
+\newpage
+
+## Discussion
+
+RQ: Does coda voicing influence perceived vowel duration?  
+
+To address our research question, we fitted a Bayesian regression model using the brms package in R. We used a Bernoulli distribution for the outcome variable, perceived vowel length. We included the vowel duration, on a 10-step scale, and coda voicing (voiceless, voiced, voiceless aspirated, breathy voiced) as the regression predictors and their interaction. The model was fitted with 4 MCMC chains, each with 2000 iterations, of which 1000 were for warm up. The default brm priors were used.The model’s R̂ values rounded to 1.00, supporting convergence. The bulk and tail effective sample sizes exceeded 1,200, and the trace plots suggested that the chains mixed well.The posterior predictive plot doesn’t indicate major deviations from the observed distribution.
+
+According to the model’s intercept, the estimated log-odds of a “Long” response were -1.37 ($\beta$= -1.37, SD = 0.13, 95% CrI [-1.62, -1.12]) when duration step was 0 and the coda was voiceless unaspirated. For voiceless coda, each unit increase in duration step was associated with an increase of 0.28 in the log-odds of a “Long” response ($\beta$= 0.28, SD = 0.02,95% CrI [0.23, 0.32]). At duration step 0, compared with voiceless unaspirated codas, voiced codas were associated with a difference of -0.27 in the log-odds of a “Long” response ($\beta$= -0.27, SD = 0.18, 95% CrI [-0.63, 0.09]), voiceless aspirated codas with a difference of 0.03 ($\beta$= 0.03, SD = 0.18, 95% CrI [-0.33, 0.38]), and breathy voiced codas with a difference of 0.11 ($\beta$= 0.11, SD = 0.18, 95% CrI [-0.24, 0.46]). However, duration step 0 falls outside the observed duration range. The interaction coefficients between duration step and voiced codas ($\beta$= -0.02, SD = 0.03, 95% CrI [-0.08, 0.04]), voiceless aspirated codas ($\beta$= -0.03, SD = 0.03, 95% CrI [-0.09, 0.03]), and breathy voiced codas ($\beta$= -0.02, SD = 0.03, 95% CrI [-0.08, 0.03]) suggest that the effect of duration step on the log-odds of a “Long” response was estimated to be slightly smaller in these conditions than in the reference condition. However, all three credible intervals included zero, indicating uncertainty about these differences.Refer to @tbl-exp1-posterior-draws for more details. These results suggest that longer vowels receive more "Long" responses. The predicted probabilities discussed below indicate lower posterior mean probabilities of a "Long" response for plain voiced codas than for voiceless unaspirated codas.
+
+As our research question is focused on the influence of coda voicing on perceived vowel duration, we can approach the results by comparing the probability of perceived long vowel between voiced and voiceless coda at different vowel durations. At vowel duration 1, the posterior mean probability of a “Long” response was 0.20 (SD = 0.02, 95% CrI [0.17, 0.24]) for voiced codas, while the corresponding probability for voiceless unaspirated codas was 0.25 (SD = 0.02, 95% CrI [0.21, 0.29]). At duration step 5, the posterior mean probability for voiced codas was 0.41 (SD = 0.01, 95% CrI [0.39, 0.44]), while that for voiceless unaspirated codas was 0.50 (SD = 0.01, 95% CrI [0.47, 0.53]). At duration step 10, the posterior mean probability for voiced codas was 0.72 (SD = 0.02, 95% CrI [0.67, 0.76]), while that for voiceless unaspirated codas was 0.80 (SD = 0.02, 95% CrI [0.76, 0.83]). Refer to @tbl-exp1-filtered-expected-probabilities for more details.
+
+This suggests that the voiced coda has a consistently lower posterior mean probability to have a perceived “Long” vowel than the voiceless coda across different vowel durations. This provides preliminary support for our research question that coda voicing may influence perceived vowel duration and that the model predicts a higher mean probability of a "Long" response for voiceless unaspirated codas than for plain voiced codas at the same duration step. 
+
+Our results show a similar overall pattern to the findings of the original paper. Both the paper and our reanalysis found longer vowels receiving more “long” responses, voiced coda with a lower probability for “long” responses than the voiceless condition, and smaller estimated differences between voiceless unaspirated and the voiceless aspirated and breathy voiced conditions. It is also important to note that our reanalysis used a different model than the original study and had some different limitations. We had a simpler model which omitted vowel quality and block, so our reanalysis did not account for differences with the vowel being heard or changes in responses as the task progressed. Also, responses from the same listener were treated as independent and some listeners could have been more likely to respond “long” than others. This may underestimate uncertainty because responses from the same participant may be related. We also retained responses longer than five seconds, unlike the original analysis. Sanker (2019) thought these could reflect distraction. We retained these responses because response time alone does not establish distraction. Additionally, we only looked at the first experiment and one research question as opposed to the wider range of hypotheses covered by Sanker. These shortcomings could be addressed in the future with a more complex Bayesian analysis that involves the entirety of the Sanker experiments. 
+
+\newpage
+
+## References
+
+Bürkner, Paul-Christian. 2017. “brms: An R Package for Bayesian Multilevel Models Using Stan.” *Journal of Statistical Software, 80* (1): 1–28. 
+
+Chen, M. (1970). Vowel length variation as a function of the voicing of the consonant environment. *Phonetica, 22*, 129–159.
+
+Durvasula, K., & Luo, Q. (2014). Voicing, aspiration, and vowel duration in Hindi. *Proceedings of Meetings on Acoustics*, 18 060009.
+
+Fowler, C. A. (1992). Vowel duration and closure duration in voiced and unvoiced stops: There are no contrast effects here. *Journal of Phonetics, 20*, 143–165.
+
+Halle, M., & Stevens, K. (1967). On the mechanism of glottal vibration for vowels and consonants. *MIT Research Laboratory of Electronics, Quarterly Progress Reports, 85*, 267–271.
+
+Javkin, H. (1976). The perceptual basis of vowel duration differences associated with the voiced/voiceless distinction. *Report of the Berkeley Phonology Laboratory, 1*,78–92.
+
+Kluender, K. R., Diehl, R. L., & Wright, B. A. (1988). Vowel-length differences before voiced and voiceless consonants: An auditory explanation. *Journal of Phonetics, 16*, 153–169.
+
+Laeufer, C. (1992). Patterns of voicing-conditioned vowel duration in French and English. *Journal of Phonetics, 20*, 411–440.
+
+Machač, P., & Skarnitzl, R. (2007). Temporal compensation in Czech? In J. Trouvain & W. J. Barry (Eds.), *Proceedings of ICPhS XVI, Saarbrücken, Germany, August 6-10, 2007* (pp. 537–540).
+
+Maddieson, I. (1977). Further studies on vowel length before aspirated consonants. *UCLA Working Papers in Phonetics, 38*,82–90.
+
+Maddieson, I., & Gandour, J. (1976). Vowel length before aspirated consonants. *UCLA Working Papers in Phonetics, 31*,47–52.
+
+Ohala, M., & Ohala, J. (1992). Phonetic universals and Hindi segment duration. In J. J. Ohala, T. Nearey, B. Derwing, M. Hodge, & G. Wiebe (Eds.), *Proceedings of the International Conference on Spoken Language Processing, Banff, 12-16 October 1992* (pp. 831–834). Alberta: University of Alberta.
+
+Peterson, G. E., & Lehiste, I. (1960). Duration of syllable nuclei in English. *Journal of the Acoustical Society of America, 32*(6), 693–703.
+
+R Core Team. 2026. *R: A Language and Environment for Statistical Computing*. R Foundation for Statistical Computing.  
+
+Sanker, C. (2019). Influence of coda stop features on perceived vowel duration. *Journal of Phonetics, 75*, 43-56.
+
+Warner, N., Jongman, A., Sereno, J., & Kemps, R. (2004). Incomplete neutralization and other sub-phonemic duration differences in production and perception: Evidence from Dutch. *Journal of Phonetics, 32*, 251–276.
