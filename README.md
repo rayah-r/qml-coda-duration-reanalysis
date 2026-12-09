@@ -17,8 +17,12 @@ The data originate from Sanker’s study. This repository contains our re-analys
 ## Repository contents
 
 - `submission.qmd`: analysis code and report.
+- `submission.pdf`: rendered report.
 - `data/durationperc1.csv`: Experiment 1 dataset.
 - `cache/exp1_bm.rds`: saved Bayesian model.
+- `qml-template.Rproj`: RStudio project file.
+- `_quarto.yml`: Quarto project configuration.
+- `README.md`: project overview and instructions for reproducing the analysis.
 
 ## Reproducing the analysis
 
